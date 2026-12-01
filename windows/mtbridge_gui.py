@@ -149,48 +149,6 @@ class AccountDialog(tk.Toplevel):
         self.destroy()
 
 
-class ModelPickerDialog(tk.Toplevel):
-    """检测配额时选模型；0x 模型排在默认选中位置。self.result 为模型名或 None。"""
-
-    def __init__(self, parent: tk.Tk, models: list[dict]):
-        super().__init__(parent)
-        self.title("选择检测模型")
-        self.transient(parent)
-        self.grab_set()
-        self.resizable(False, False)
-        self.result: str | None = None
-        self.models = models
-
-        options = [
-            f"{m.get('name', '')}  ({m.get('consumeRate', 1)}x)" for m in models
-        ]
-        frm = ttk.Frame(self, padding=14)
-        frm.grid(row=0, column=0, sticky="nsew")
-        ttk.Label(
-            frm,
-            text="检测会真实发送一次请求；模型倍率决定配额消耗，0x 模型不消耗。",
-        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
-        self.combo = ttk.Combobox(frm, values=options, state="readonly", width=54)
-        self.combo.grid(row=1, column=0, columnspan=2, sticky="ew")
-        zero = next(
-            (i for i, m in enumerate(models) if m.get("consumeRate", 1) == 0), None
-        )
-        self.combo.current(zero if zero is not None else 0)
-
-        btns = ttk.Frame(frm)
-        btns.grid(row=2, column=0, columnspan=2, sticky="e", pady=(12, 0))
-        ttk.Button(btns, text="取消", command=self.destroy).pack(
-            side=tk.RIGHT, padx=(6, 0))
-        ttk.Button(btns, text="确定", command=self._ok).pack(side=tk.RIGHT)
-        self.bind("<Escape>", lambda _e: self.destroy())
-
-    def _ok(self) -> None:
-        idx = self.combo.current()
-        if 0 <= idx < len(self.models):
-            self.result = self.models[idx].get("name", "")
-        self.destroy()
-
-
 class App:
     def __init__(self, root: tk.Tk, cfg: mtbridge.Config, port: int):
         self.root = root
@@ -200,6 +158,7 @@ class App:
         self.server_thread: threading.Thread | None = None
         self.q: queue.Queue = queue.Queue()
         self.models: list[dict] = []
+        self.quota_model: str | None = None   # 点击模型列表即选为检测模型
         self.busy = False
         self.action_buttons: list[ttk.Button] = []
         # 调试账户入口隐藏：连点账户标题 5 次才出现
@@ -333,8 +292,10 @@ class App:
 
         mhead = ttk.Frame(right)
         mhead.grid(row=0, column=0, sticky="ew")
-        ttk.Label(mhead, text="可用模型（单击 ID / 名称即复制）",
+        ttk.Label(mhead, text="可用模型（单击即选为检测模型，ID/名称同时复制）",
                   font=FONT_BOLD).pack(side=tk.LEFT)
+        self.lbl_quota_model = ttk.Label(mhead, text="检测模型：—")
+        self.lbl_quota_model.pack(side=tk.LEFT, padx=(16, 0))
 
         mtree_box = ttk.Frame(right)
         mtree_box.grid(row=1, column=0, sticky="nsew")
@@ -411,6 +372,7 @@ class App:
         self.log_text.configure(background=c["log_bg"], foreground=c["log_fg"],
                                 insertbackground=c["fg"])
         self.acc_tree.tag_configure("disabled", foreground=c["disabled"])
+        self.model_tree.tag_configure("quota", background=c["select"])
 
     def _check_theme(self) -> None:
         """每 2 秒看一下系统主题，切换暗色/亮色模式时自动跟随。"""
@@ -524,12 +486,20 @@ class App:
                 a.get("note", ""),
             ), tags=tags)
 
+        if not self.quota_model or not any(
+                m.get("name") == self.quota_model for m in self.models):
+            zero = next((m for m in self.models if m.get("consumeRate", 1) == 0), None)
+            first = zero or (self.models[0] if self.models else {})
+            self.quota_model = first.get("name") or None
+        self.lbl_quota_model.config(
+            text=f"检测模型：{short(self.quota_model or '—', 30)}")
+
         self.model_tree.delete(*self.model_tree.get_children())
         for m in self.models:
             self.model_tree.insert("", tk.END, values=(
                 m.get("id", ""), f"{m.get('consumeRate', 1)}x",
                 m.get("name", ""),
-            ))
+            ), tags=("quota",) if m.get("name") == self.quota_model else ())
 
     # -------------------------------------------------------------- 工具
     def _selected_account(self) -> tuple[int, dict] | tuple[None, None]:
@@ -766,15 +736,11 @@ class App:
         if acc is None:
             self.status_var.set("没有活动账户")
             return
-        if not self.models:
-            self.status_var.set("请先刷新模型列表")
+        if not self.quota_model:
+            self.status_var.set("请先刷新模型列表，然后点击一个模型")
             return
 
-        dlg = ModelPickerDialog(self.root, self.models)
-        self.root.wait_window(dlg)
-        if not dlg.result:
-            return
-        model = dlg.result
+        model = self.quota_model
         rate = next(
             (m.get("consumeRate", 1) for m in self.models if m.get("name") == model),
             1,
@@ -800,15 +766,23 @@ class App:
             return
         col = self.model_tree.identify_column(event.x)
         values = self.model_tree.item(row, "values")
+
+        # 点击任意列都把该模型设为检测配额用的模型
+        self.quota_model = values[2]
+        for i in self.model_tree.get_children():
+            self.model_tree.item(i, tags=("quota",) if i == row else ())
+        self.lbl_quota_model.config(text=f"检测模型：{short(self.quota_model, 30)}")
+
         if col == "#1":
             text, label = values[0], "模型 ID"
         elif col == "#3":
             text, label = values[2], "模型名"
         else:
+            self.status_var.set(f"已选为检测模型：{self.quota_model}")
             return
         self.root.clipboard_clear()
         self.root.clipboard_append(text)
-        self.status_var.set(f"已复制{label}：{text}")
+        self.status_var.set(f"已选为检测模型并复制{label}：{text}")
 
     def _on_title_click(self, _event: tk.Event) -> None:
         """连点账户标题 5 次（3 秒内）解锁隐藏的调试账户按钮。"""

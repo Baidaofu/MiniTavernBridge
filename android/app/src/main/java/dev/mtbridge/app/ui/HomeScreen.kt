@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
@@ -166,28 +167,10 @@ fun HomeScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        m.id,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier
-                                            .width(132.dp)
-                                            .combinedClickable(
-                                                onClick = { copyText(m.id, "模型 ID") },
-                                                onLongClick = { copyText(m.id, "模型 ID") },
-                                            ),
-                                    )
-                                    Text(
-                                        "→",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.outline,
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
                                         m.name,
                                         style = MaterialTheme.typography.bodySmall,
                                         fontFamily = FontFamily.Monospace,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier
                                             .weight(1f)
@@ -202,6 +185,19 @@ fun HomeScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         fontFamily = FontFamily.Monospace,
                                         color = MaterialTheme.colorScheme.secondary,
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        m.id,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.outline,
+                                        modifier = Modifier
+                                            .width(84.dp)
+                                            .combinedClickable(
+                                                onClick = { copyText(m.id, "模型 ID") },
+                                                onLongClick = { copyText(m.id, "模型 ID") },
+                                            ),
                                     )
                                 }
                             }
@@ -251,13 +247,18 @@ fun HomeScreen(
             onDismissRequest = { showQuotaPicker = false },
             title = { Text("选择检测模型") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        "检测会真实发送一次请求；模型倍率决定配额消耗，0x 模型不消耗。",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    models.forEach { m ->
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    item {
+                        Text(
+                            "检测会真实发送一次请求；模型倍率决定配额消耗，0x 模型不消耗。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    items(models, key = { it.name }) { m ->
                         TextButton(
                             onClick = {
                                 onRefreshQuota(m.name)
@@ -273,14 +274,17 @@ fun HomeScreen(
                             )
                         }
                     }
-                    TextButton(
-                        onClick = {
-                            onRefreshQuota("deepseek/deepseek-v3.2-exp")
-                            showQuotaPicker = false
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("默认模型（未加载模型列表时）", style = MaterialTheme.typography.bodySmall)
+                    item {
+                        TextButton(
+                            onClick = {
+                                onRefreshQuota("deepseek/deepseek-v3.2-exp")
+                                showQuotaPicker = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("默认模型（未加载模型列表时）",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             },
