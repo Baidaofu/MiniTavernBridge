@@ -408,6 +408,22 @@ class App:
 
         mtbridge.parse_quota = hooked
 
+        # 代理请求结束后兜底同步：非流式由上面的 parse_quota hook 完成；
+        # 流式上游不返回 otherInfo、配额用尽时只给 400，改用 0x 模型探测。
+        orig_chat = mtbridge.Handler._chat
+        gui = self
+
+        def traced_chat(handler):
+            acc = (mtbridge.STATE.cfg.active_account()
+                   if mtbridge.STATE.cfg else None)
+            try:
+                return orig_chat(handler)
+            finally:
+                if acc:
+                    gui.q.put(("sync_quota", dict(acc)))
+
+        mtbridge.Handler._chat = traced_chat
+
     def _backend_log(self, msg: str, *, level: str = "INFO") -> None:
         # pythonw / --windowed 下 sys.stdout 可能是 None，print 会抛异常
         try:
@@ -434,6 +450,12 @@ class App:
                     self._refresh_all()
                 elif kind == "proxy":
                     self._update_proxy_buttons()
+                elif kind == "sync_quota":
+                    self._sync_after_chat(payload)
+                elif kind == "quota":
+                    self._apply_quota(*payload)
+                elif kind == "exhausted":
+                    self._mark_exhausted(payload)
         except queue.Empty:
             pass
         self.root.after(100, self._drain)
@@ -449,6 +471,54 @@ class App:
 
     def _log(self, text: str) -> None:
         self.q.put(("log", text))
+
+    def _apply_quota(self, uuid: str, q: dict) -> None:
+        for i, a in enumerate(self.cfg.accounts):
+            if a.get("uuid") == uuid:
+                updated = dict(a)
+                updated["quotaTotal"] = q.get("total", 0)
+                updated["quotaUsed"] = q.get("used", 0)
+                updated["quotaExhausted"] = False
+                self.cfg.accounts[i] = updated
+                self.cfg.save()
+                break
+        self.q.put(("refresh", None))
+
+    def _mark_exhausted(self, uuid: str) -> None:
+        for i, a in enumerate(self.cfg.accounts):
+            if a.get("uuid") == uuid:
+                updated = dict(a)
+                updated["quotaTotal"] = 0
+                updated["quotaUsed"] = 0
+                updated["quotaExhausted"] = True
+                self.cfg.accounts[i] = updated
+                self.cfg.save()
+                break
+        self.q.put(("refresh", None))
+
+    def _sync_after_chat(self, acc: dict) -> None:
+        uuid = acc.get("uuid")
+        q = mtbridge.STATE.quota.get(uuid)
+        if q:  # 非流式已经从响应里读到了
+            self._apply_quota(uuid, q)
+            return
+        now = time.time()
+        if now - getattr(self, "_last_fallback", 0) < 10:
+            return
+        self._last_fallback = now
+        threading.Thread(target=self._fallback_probe,
+                         args=(acc,), daemon=True).start()
+
+    def _fallback_probe(self, acc: dict) -> None:
+        try:
+            q = mtbridge.Upstream(self.cfg).probe_quota(
+                acc, "deepseek-v4-flash")  # 0x 模型，不消耗配额
+        except Exception:  # noqa: BLE001
+            return
+        if q and q.get("exhausted"):
+            self.q.put(("exhausted", acc.get("uuid")))
+        elif q:
+            self.q.put(("quota", (acc.get("uuid"), q)))
 
     def _set_busy(self, busy: bool) -> None:
         self.busy = busy
@@ -765,16 +835,7 @@ class App:
             if q is None:
                 raise RuntimeError("响应中没有 otherInfo")
             if q.get("exhausted"):
-                # 后端用 quota_exceeded 拒绝请求，没有 otherInfo；标记账户而非报错
-                for i, a in enumerate(self.cfg.accounts):
-                    if a.get("uuid") == acc.get("uuid"):
-                        updated = dict(a)
-                        updated["quotaTotal"] = 0
-                        updated["quotaUsed"] = 0
-                        updated["quotaExhausted"] = True
-                        self.cfg.accounts[i] = updated
-                        self.cfg.save()
-                        break
+                self._mark_exhausted(acc.get("uuid"))
                 return "配额已用尽（账户列表已标记）"
             cost = "0x 模型不消耗" if rate == 0 else f"预计消耗 {rate} 点"
             left = q.get('total', 0) - q.get('used', 0)

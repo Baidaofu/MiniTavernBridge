@@ -14,6 +14,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /** Upper bound for the head section, to keep a hostile peer from stashing us. */
 private const val MAX_HEAD_BYTES = 64 * 1024
@@ -274,7 +275,13 @@ class ProxyServer(
         }
         val up = opened.getOrElse { e ->
             val status = (e as? MiniTavernApi.UpstreamHttpError)?.code ?: 502
-            ctx.finish(t0, status, error = e.message ?: "upstream error")
+            val detail = e.message.orEmpty()
+            if (detail.contains("quota_exceeded", true) ||
+                detail.contains("insufficient quota", true)) {
+                Bus.emitQuotaExhausted(acc.uuid)
+            }
+            scheduleQuotaSync(acc)
+            ctx.finish(t0, status, error = detail)
             // 上游给了明确状态码（配额不足=400、认证失败=401…）就原样透出，
             // 否则才归为 502。
             return json(out, status, JSONObject().put("error",
@@ -297,6 +304,7 @@ class ProxyServer(
                     plainJson(out, acc, up, ctx, t0)
             }
         }
+        scheduleQuotaSync(acc)
     }
 
     /** 一次调用从发起到结束的上下文，用于产出结构化日志。 */
@@ -630,6 +638,26 @@ class ProxyServer(
         quota?.let {
             Bus.emitQuota(acc.uuid, it)
             Bus.log("配额 ${it.used}/${it.total} · ${it.internalModel}")
+        }
+    }
+
+    private val lastQuotaSync = AtomicLong(0L)
+
+    /** 流式响应和上游 400 都没有 otherInfo，改用 0x 模型兜底同步配额。 */
+    private fun scheduleQuotaSync(acc: Account) {
+        val now = System.currentTimeMillis()
+        if (now - lastQuotaSync.get() < 10_000) return
+        lastQuotaSync.set(now)
+        Executors.newSingleThreadExecutor().execute {
+            MiniTavernApi.probeQuota(acc.uuid, acc.clientId, "deepseek-v4-flash")
+                .onSuccess { Bus.emitQuota(acc.uuid, it) }
+                .onFailure { e ->
+                    val m = e.message.orEmpty()
+                    if (m.contains("quota_exceeded", true) ||
+                        m.contains("insufficient quota", true)) {
+                        Bus.emitQuotaExhausted(acc.uuid)
+                    }
+                }
         }
     }
 

@@ -22,6 +22,7 @@ class AccountStore(private val ctx: Context) {
 
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val file = File(ctx.filesDir, "accounts.json")
+    private val activeFile = File(ctx.filesDir, "active.txt")
     private val _accounts = MutableStateFlow<List<Account>>(emptyList())
     val accounts: StateFlow<List<Account>> = _accounts.asStateFlow()
 
@@ -41,7 +42,9 @@ class AccountStore(private val ctx: Context) {
             }
         }.getOrDefault(emptyList())
         _accounts.value = list
-        _activeUuid.value = list.firstOrNull()?.uuid
+        val saved = runCatching { activeFile.readText().trim() }.getOrNull()
+        _activeUuid.value = if (!saved.isNullOrBlank() && list.any { it.uuid == saved })
+            saved else list.firstOrNull()?.uuid
         LogBus.event("已加载账户", "${list.size} 个" + (list.firstOrNull()?.let { " · 活动 ${it.displayName}" } ?: ""))
     }
 
@@ -126,6 +129,7 @@ class AccountStore(private val ctx: Context) {
     fun setActive(uuid: String) {
         if (_accounts.value.any { it.uuid == uuid }) {
             _activeUuid.value = uuid
+            runCatching { activeFile.writeText(uuid) }
             LogBus.event("切换账户", _accounts.value.firstOrNull { it.uuid == uuid }?.displayName ?: uuid.take(8), LogEntry.Level.SUCCESS)
         }
     }

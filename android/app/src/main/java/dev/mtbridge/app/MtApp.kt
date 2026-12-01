@@ -29,6 +29,7 @@ class MtApp : Application() {
 
         Bus.quotaUpdates.add { uuid, q -> store.updateQuota(uuid, q) }
         Bus.quotaUpdates.add { _, q -> Bus.log("配额更新 ${q.used}/${q.total}") }
+        Bus.exhaustedEvents.add { uuid -> store.markQuotaExhausted(uuid) }
     }
 
     fun cachedModels(uuid: String): Pair<String, List<MiniTavernApi.RemoteModel>> {

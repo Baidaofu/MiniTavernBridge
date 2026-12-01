@@ -41,6 +41,7 @@ data class QuotaInfo(
 
 object Bus {
     val quotaUpdates = CopyOnWriteArrayList<(String, QuotaInfo) -> Unit>()
+    val exhaustedEvents = CopyOnWriteArrayList<(String) -> Unit>()
     val logs = CopyOnWriteArrayList<Pair<Long, String>>()
 
     fun log(msg: String) {
@@ -50,5 +51,9 @@ object Bus {
 
     fun emitQuota(uuid: String, info: QuotaInfo) {
         quotaUpdates.forEach { it(uuid, info) }
+    }
+
+    fun emitQuotaExhausted(uuid: String) {
+        exhaustedEvents.forEach { it(uuid) }
     }
 }
