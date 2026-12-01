@@ -176,6 +176,7 @@ class MainActivity : ComponentActivity() {
                         detail.contains("insufficient quota", true)
                     snackbar.showSnackbar(
                         if (exhausted) "配额已用尽" else "配额获取失败: $detail")
+                    if (exhausted) app.store.markQuotaExhausted(acc.uuid)
                     LogBus.event("检测配额失败", "模型 $model：$detail",
                         LogEntry.Level.ERROR)
                 }

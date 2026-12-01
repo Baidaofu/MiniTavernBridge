@@ -55,6 +55,7 @@ class AccountStore(private val ctx: Context) {
                 put("lastUsedAt", a.lastUsedAt)
                 put("quotaTotal", a.quotaTotal)
                 put("quotaUsed", a.quotaUsed)
+                put("quotaExhausted", a.quotaExhausted)
                 put("quotaUpdatedAt", a.quotaUpdatedAt)
             })
         }
@@ -77,6 +78,7 @@ class AccountStore(private val ctx: Context) {
         lastUsedAt = optLong("lastUsedAt"),
         quotaTotal = optInt("quotaTotal"),
         quotaUsed = optInt("quotaUsed"),
+        quotaExhausted = optBoolean("quotaExhausted", false),
         quotaUpdatedAt = optLong("quotaUpdatedAt"),
     )
 
@@ -93,6 +95,7 @@ class AccountStore(private val ctx: Context) {
                 quotaTotal = if (acc.quotaTotal > 0) acc.quotaTotal else old.quotaTotal,
                 quotaUsed = if (acc.quotaUpdatedAt > 0) acc.quotaUsed else old.quotaUsed,
                 quotaUpdatedAt = if (acc.quotaUpdatedAt > 0) acc.quotaUpdatedAt else old.quotaUpdatedAt,
+                quotaExhausted = if (acc.quotaUpdatedAt > 0) acc.quotaExhausted else old.quotaExhausted,
             ).also { _accounts.value = cur.toMutableList().also { l -> l[idx] = it } }
         } else {
             _accounts.value = cur + acc
@@ -134,6 +137,20 @@ class AccountStore(private val ctx: Context) {
             if (it.uuid == uuid) it.copy(
                 quotaTotal = q.total,
                 quotaUsed = q.used,
+                quotaExhausted = false,
+                quotaUpdatedAt = System.currentTimeMillis(),
+            ) else it
+        }
+        persist()
+    }
+
+    /** 后端以 quota_exceeded 拒绝请求时，把账户标记为已用尽。 */
+    fun markQuotaExhausted(uuid: String) {
+        _accounts.value = _accounts.value.map {
+            if (it.uuid == uuid) it.copy(
+                quotaTotal = 0,
+                quotaUsed = 0,
+                quotaExhausted = true,
                 quotaUpdatedAt = System.currentTimeMillis(),
             ) else it
         }
@@ -155,6 +172,7 @@ class AccountStore(private val ctx: Context) {
                 put("tokenExp", a.tokenExp)
                 put("quotaTotal", a.quotaTotal)
                 put("quotaUsed", a.quotaUsed)
+                put("quotaExhausted", a.quotaExhausted)
             })
         }
         return JSONObject().apply {

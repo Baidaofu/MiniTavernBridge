@@ -264,10 +264,13 @@ fun AccountsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                "剩余 ${acc.quotaLeft}/${acc.quotaTotal} · " +
+                                if (acc.quotaExhausted)
+                                    "配额已用尽 · 扫描 ${acc.createdAt.fmtDateTime()}"
+                                else "剩余 ${acc.quotaLeft}/${acc.quotaTotal} · " +
                                     "扫描 ${acc.createdAt.fmtDateTime()}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (acc.quotaExhausted) MaterialTheme.colorScheme.error
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         IconButton(onClick = { onEdit(acc) }) {

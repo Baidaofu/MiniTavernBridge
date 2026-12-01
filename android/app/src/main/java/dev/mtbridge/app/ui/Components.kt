@@ -54,9 +54,13 @@ fun QuotaCard(
             ) {
                 Text("剩余配额", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    if (account != null) "${account.quotaLeft} / ${account.quotaTotal}" else "—",
+                    if (account == null) "—"
+                    else if (account.quotaExhausted) "已用尽"
+                    else "${account.quotaLeft} / ${account.quotaTotal}",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
+                    color = if (account?.quotaExhausted == true) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onSurface,
                 )
             }
 

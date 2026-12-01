@@ -22,6 +22,7 @@ data class Account(
     val lastUsedAt: Long = 0L,
     val quotaTotal: Int = 0,
     val quotaUsed: Int = 0,
+    val quotaExhausted: Boolean = false,
     val quotaUpdatedAt: Long = 0L,
 ) {
     val shortUuid: String get() = if (uuid.length > 12) uuid.take(12) + "…" else uuid
