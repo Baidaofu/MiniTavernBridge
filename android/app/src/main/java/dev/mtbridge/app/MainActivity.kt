@@ -160,6 +160,8 @@ class MainActivity : ComponentActivity() {
                     MiniTavernApi.probeQuota(acc.uuid, acc.clientId, model)
                 }
                 probing = false
+                // 先更新状态再弹提示：showSnackbar 会挂起到提示消失，
+                // 状态更新放在它后面会被拖到几秒后才生效。
                 r.onSuccess {
                     app.store.updateQuota(acc.uuid, it)
                     val cost = when (rate) {
@@ -167,18 +169,18 @@ class MainActivity : ComponentActivity() {
                         null -> "消耗以服务端为准"
                         else -> "本次消耗 $rate 点"
                     }
-                    snackbar.showSnackbar("剩余配额 ${it.left}/${it.total}（$cost）")
                     LogBus.event("检测配额", "模型 $model，剩余配额 ${it.left}/${it.total}",
                         LogEntry.Level.SUCCESS)
+                    snackbar.showSnackbar("剩余配额 ${it.left}/${it.total}（$cost）")
                 }.onFailure {
                     val detail = it.message.orEmpty()
                     val exhausted = detail.contains("quota_exceeded", true) ||
                         detail.contains("insufficient quota", true)
-                    snackbar.showSnackbar(
-                        if (exhausted) "配额已用尽" else "配额获取失败: $detail")
                     if (exhausted) app.store.markQuotaExhausted(acc.uuid)
                     LogBus.event("检测配额失败", "模型 $model：$detail",
                         LogEntry.Level.ERROR)
+                    snackbar.showSnackbar(
+                        if (exhausted) "配额已用尽" else "配额获取失败: $detail")
                 }
             }
         }
