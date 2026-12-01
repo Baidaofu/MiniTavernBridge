@@ -167,8 +167,8 @@ class MainActivity : ComponentActivity() {
                         null -> "消耗以服务端为准"
                         else -> "本次消耗 $rate 点"
                     }
-                    snackbar.showSnackbar("配额 ${it.used}/${it.total}（$cost）")
-                    LogBus.event("检测配额", "模型 $model，配额 ${it.used}/${it.total}",
+                    snackbar.showSnackbar("剩余配额 ${it.left}/${it.total}（$cost）")
+                    LogBus.event("检测配额", "模型 $model，剩余配额 ${it.left}/${it.total}",
                         LogEntry.Level.SUCCESS)
                 }.onFailure {
                     val detail = it.message.orEmpty()

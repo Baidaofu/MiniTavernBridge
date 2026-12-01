@@ -486,7 +486,7 @@ class App:
                 short(a.get("uuid", "")),
                 short(a.get("clientId", ""), 12),
                 "已用尽" if a.get("quotaExhausted") else
-                f"{a.get('quotaUsed', 0)}/{a.get('quotaTotal', 0)}",
+                f"{a.get('quotaTotal', 0) - a.get('quotaUsed', 0)}/{a.get('quotaTotal', 0)}",
                 a.get("note", ""),
             ), tags=tags)
 
@@ -772,7 +772,8 @@ class App:
                         break
                 return "配额已用尽（账户列表已标记）"
             cost = "0x 模型不消耗" if rate == 0 else f"预计消耗 {rate} 点"
-            return f"配额 {q.get('used', 0)}/{q.get('total', 0)}（{cost}）"
+            left = q.get('total', 0) - q.get('used', 0)
+            return f"剩余配额 {left}/{q.get('total', 0)}（{cost}）"
 
         self._run_task("检测配额", task)
 

@@ -62,11 +62,15 @@ jobs:
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
 
+      - name: Rename APK
+        working-directory: android
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/MiniTavernBridge.apk
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: MiniTavernBridge-apk
+          path: android/app/build/outputs/apk/debug/MiniTavernBridge.apk
           retention-days: 30
 
   exe:
@@ -87,9 +91,13 @@ jobs:
         working-directory: windows
         run: python -m PyInstaller --onefile --windowed --clean --name mtbridge-gui --distpath dist --workpath build --specpath . mtbridge_gui.py
 
+      - name: Rename exe
+        working-directory: windows
+        run: Copy-Item dist\mtbridge-gui.exe dist\MiniTavernBridge.exe
+
       - name: Upload exe
         uses: actions/upload-artifact@v4
         with:
-          name: mtbridge-gui
-          path: windows/dist/mtbridge-gui.exe
+          name: MiniTavernBridge-exe
+          path: windows/dist/MiniTavernBridge.exe
           retention-days: 30

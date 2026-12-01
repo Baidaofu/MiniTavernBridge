@@ -1,9 +1,13 @@
 package dev.mtbridge.app.core
 
 import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -16,6 +20,7 @@ import java.io.File
  */
 class AccountStore(private val ctx: Context) {
 
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val file = File(ctx.filesDir, "accounts.json")
     private val _accounts = MutableStateFlow<List<Account>>(emptyList())
     val accounts: StateFlow<List<Account>> = _accounts.asStateFlow()
@@ -141,7 +146,7 @@ class AccountStore(private val ctx: Context) {
                 quotaUpdatedAt = System.currentTimeMillis(),
             ) else it
         }
-        persist()
+        ioScope.launch { persist() }
     }
 
     /** 后端以 quota_exceeded 拒绝请求时，把账户标记为已用尽。 */
@@ -154,7 +159,8 @@ class AccountStore(private val ctx: Context) {
                 quotaUpdatedAt = System.currentTimeMillis(),
             ) else it
         }
-        persist()
+        // 状态已变，UI 立刻重组；落盘别阻塞主线程
+        ioScope.launch { persist() }
     }
 
     // ------------------------------------------------------------ export/import
