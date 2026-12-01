@@ -589,7 +589,7 @@ class App:
 
     def add_account(self) -> None:
         dlg = AccountDialog(self.root)
-        self.wait_window(dlg)
+        self.root.wait_window(dlg)
         if dlg.result is None:
             return
         self.cfg.accounts.append(dlg.result)
@@ -605,7 +605,7 @@ class App:
             self.status_var.set("请先选择一个账户")
             return
         dlg = AccountDialog(self.root, acc)
-        self.wait_window(dlg)
+        self.root.wait_window(dlg)
         if dlg.result is None:
             return
         merged = dict(acc)
