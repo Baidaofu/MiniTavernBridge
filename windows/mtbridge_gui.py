@@ -749,9 +749,14 @@ class App:
             (m.get("consumeRate", 1) for m in self.models if m.get("name") == model),
             1,
         )
+        if acc.get("quotaExhausted"):
+            quota_text = "配额已用尽"
+        else:
+            left = acc.get("quotaTotal", 0) - acc.get("quotaUsed", 0)
+            quota_text = f"剩余配额 {left}/{acc.get('quotaTotal', 0)}"
         if not messagebox.askokcancel(
                 "检测配额",
-                f"使用 {model} 检测，预计消耗 {rate} 点配额。继续？"):
+                f"{quota_text}；使用 {model} 检测，预计消耗 {rate} 点。继续？"):
             return
 
         def task():
