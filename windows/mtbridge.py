@@ -405,6 +405,12 @@ class Upstream:
             _, _, resp = self.open_chat(account, payload)
             with resp:
                 text = resp.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            # 配额用尽的响应没有 otherInfo，单独标记，供 GUI 更新账户状态
+            body = e.read().decode("utf-8", "replace")
+            if "quota_exceeded" in body or "insufficient_quota" in body.lower():
+                return {"total": 0, "used": 0, "exhausted": True}
+            return None
         except Exception:  # noqa: BLE001
             return None
         return parse_quota(text)

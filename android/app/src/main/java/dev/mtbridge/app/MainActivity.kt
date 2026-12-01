@@ -168,8 +168,16 @@ class MainActivity : ComponentActivity() {
                         else -> "本次消耗 $rate 点"
                     }
                     snackbar.showSnackbar("配额 ${it.used}/${it.total}（$cost）")
+                    LogBus.event("检测配额", "模型 $model，配额 ${it.used}/${it.total}",
+                        LogEntry.Level.SUCCESS)
                 }.onFailure {
-                    snackbar.showSnackbar("配额获取失败: ${it.message}")
+                    val detail = it.message.orEmpty()
+                    val exhausted = detail.contains("quota_exceeded", true) ||
+                        detail.contains("insufficient quota", true)
+                    snackbar.showSnackbar(
+                        if (exhausted) "配额已用尽" else "配额获取失败: $detail")
+                    LogBus.event("检测配额失败", "模型 $model：$detail",
+                        LogEntry.Level.ERROR)
                 }
             }
         }

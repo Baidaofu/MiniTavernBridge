@@ -397,9 +397,12 @@ class App:
                 if acc:
                     total = q.get("total", 0)
                     used = q.get("used", 0)
-                    if acc.get("quotaTotal") != total or acc.get("quotaUsed") != used:
+                    if (acc.get("quotaTotal") != total
+                            or acc.get("quotaUsed") != used
+                            or acc.get("quotaExhausted")):
                         acc["quotaTotal"] = total
                         acc["quotaUsed"] = used
+                        acc["quotaExhausted"] = False
                         self.q.put(("refresh", None))
             return q
 
@@ -482,6 +485,7 @@ class App:
                 a.get("label", ""),
                 short(a.get("uuid", "")),
                 short(a.get("clientId", ""), 12),
+                "已用尽" if a.get("quotaExhausted") else
                 f"{a.get('quotaUsed', 0)}/{a.get('quotaTotal', 0)}",
                 a.get("note", ""),
             ), tags=tags)
@@ -753,8 +757,20 @@ class App:
         def task():
             up = mtbridge.Upstream(self.cfg)
             q = up.probe_quota(acc, model)
-            if not q:
+            if q is None:
                 raise RuntimeError("响应中没有 otherInfo")
+            if q.get("exhausted"):
+                # 后端用 quota_exceeded 拒绝请求，没有 otherInfo；标记账户而非报错
+                for i, a in enumerate(self.cfg.accounts):
+                    if a.get("uuid") == acc.get("uuid"):
+                        updated = dict(a)
+                        updated["quotaTotal"] = 0
+                        updated["quotaUsed"] = 0
+                        updated["quotaExhausted"] = True
+                        self.cfg.accounts[i] = updated
+                        self.cfg.save()
+                        break
+                return "配额已用尽（账户列表已标记）"
             cost = "0x 模型不消耗" if rate == 0 else f"预计消耗 {rate} 点"
             return f"配额 {q.get('used', 0)}/{q.get('total', 0)}（{cost}）"
 

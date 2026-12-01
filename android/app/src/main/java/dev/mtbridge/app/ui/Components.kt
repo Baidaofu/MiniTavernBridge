@@ -106,7 +106,7 @@ fun QuotaCard(
                 }
             }
             Text(
-                "检测会实际发送一次请求，消耗 1 点配额",
+                "检测会实际发送一次请求",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
