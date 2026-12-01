@@ -149,6 +149,48 @@ class AccountDialog(tk.Toplevel):
         self.destroy()
 
 
+class ModelPickerDialog(tk.Toplevel):
+    """检测配额时选模型；0x 模型排在默认选中位置。self.result 为模型名或 None。"""
+
+    def __init__(self, parent: tk.Tk, models: list[dict]):
+        super().__init__(parent)
+        self.title("选择检测模型")
+        self.transient(parent)
+        self.grab_set()
+        self.resizable(False, False)
+        self.result: str | None = None
+        self.models = models
+
+        options = [
+            f"{m.get('name', '')}  ({m.get('consumeRate', 1)}x)" for m in models
+        ]
+        frm = ttk.Frame(self, padding=14)
+        frm.grid(row=0, column=0, sticky="nsew")
+        ttk.Label(
+            frm,
+            text="检测会真实发送一次请求；模型倍率决定配额消耗，0x 模型不消耗。",
+        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
+        self.combo = ttk.Combobox(frm, values=options, state="readonly", width=54)
+        self.combo.grid(row=1, column=0, columnspan=2, sticky="ew")
+        zero = next(
+            (i for i, m in enumerate(models) if m.get("consumeRate", 1) == 0), None
+        )
+        self.combo.current(zero if zero is not None else 0)
+
+        btns = ttk.Frame(frm)
+        btns.grid(row=2, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        ttk.Button(btns, text="取消", command=self.destroy).pack(
+            side=tk.RIGHT, padx=(6, 0))
+        ttk.Button(btns, text="确定", command=self._ok).pack(side=tk.RIGHT)
+        self.bind("<Escape>", lambda _e: self.destroy())
+
+    def _ok(self) -> None:
+        idx = self.combo.current()
+        if 0 <= idx < len(self.models):
+            self.result = self.models[idx].get("name", "")
+        self.destroy()
+
+
 class App:
     def __init__(self, root: tk.Tk, cfg: mtbridge.Config, port: int):
         self.root = root
@@ -724,19 +766,31 @@ class App:
         if acc is None:
             self.status_var.set("没有活动账户")
             return
+        if not self.models:
+            self.status_var.set("请先刷新模型列表")
+            return
+
+        dlg = ModelPickerDialog(self.root, self.models)
+        self.root.wait_window(dlg)
+        if not dlg.result:
+            return
+        model = dlg.result
+        rate = next(
+            (m.get("consumeRate", 1) for m in self.models if m.get("name") == model),
+            1,
+        )
         if not messagebox.askokcancel(
                 "检测配额",
-                "检测会真实发送一次请求，消耗 1 点配额。继续？"):
+                f"使用 {model} 检测，预计消耗 {rate} 点配额。继续？"):
             return
 
         def task():
             up = mtbridge.Upstream(self.cfg)
-            _, models = up.models(acc.get("clientId", ""))
-            model = models[0]["name"] if models else "deepseek/deepseek-v3.2-exp"
             q = up.probe_quota(acc, model)
             if not q:
                 raise RuntimeError("响应中没有 otherInfo")
-            return f"配额 {q.get('used', 0)}/{q.get('total', 0)}（本次消耗 1 点）"
+            cost = "0x 模型不消耗" if rate == 0 else f"预计消耗 {rate} 点"
+            return f"配额 {q.get('used', 0)}/{q.get('total', 0)}（{cost}）"
 
         self._run_task("检测配额", task)
 

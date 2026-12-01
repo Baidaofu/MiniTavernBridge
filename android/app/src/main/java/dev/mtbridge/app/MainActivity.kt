@@ -151,18 +151,23 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        fun refreshQuota() {
+        fun refreshQuota(model: String) {
             val acc = account ?: return
             probing = true
             scope.launch {
-                val probeModel = models.firstOrNull()?.name ?: "deepseek/deepseek-v3.2-exp"
+                val rate = models.firstOrNull { it.name == model }?.consumeRate
                 val r = withContext(Dispatchers.IO) {
-                    MiniTavernApi.probeQuota(acc.uuid, acc.clientId, probeModel)
+                    MiniTavernApi.probeQuota(acc.uuid, acc.clientId, model)
                 }
                 probing = false
                 r.onSuccess {
                     app.store.updateQuota(acc.uuid, it)
-                    snackbar.showSnackbar("配额 ${it.used}/${it.total}（本次检测消耗 1 点）")
+                    val cost = when (rate) {
+                        0 -> "0x 模型，不消耗配额"
+                        null -> "消耗以服务端为准"
+                        else -> "本次消耗 $rate 点"
+                    }
+                    snackbar.showSnackbar("配额 ${it.used}/${it.total}（$cost）")
                 }.onFailure {
                     snackbar.showSnackbar("配额获取失败: ${it.message}")
                 }
@@ -225,7 +230,7 @@ class MainActivity : ComponentActivity() {
                             ProxyService.stop(this@MainActivity)
                             proxyRunning = false
                         },
-                        onRefreshQuota = { refreshQuota() },
+                        onRefreshQuota = { model -> refreshQuota(model) },
                         onRefreshModels = {
                             val acc = account ?: return@HomeScreen
                             scope.launch {

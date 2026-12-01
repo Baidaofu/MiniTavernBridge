@@ -69,11 +69,12 @@ fun HomeScreen(
     probing: Boolean,
     onStartProxy: () -> Unit,
     onStopProxy: () -> Unit,
-    onRefreshQuota: () -> Unit,
+    onRefreshQuota: (String) -> Unit,
     onRefreshModels: () -> Unit,
     snackbar: SnackbarHostState,
 ) {
     var showPort by remember { mutableStateOf(false) }
+    var showQuotaPicker by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val copyText: (String, String) -> Unit = { text, label ->
@@ -132,7 +133,7 @@ fun HomeScreen(
                 QuotaCard(
                     account = account,
                     probing = probing,
-                    onRefresh = onRefreshQuota,
+                    onRefresh = { showQuotaPicker = true },
                 )
             }
 
@@ -242,6 +243,48 @@ fun HomeScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showPort = false }) { Text("好") } },
+        )
+    }
+
+    if (showQuotaPicker) {
+        AlertDialog(
+            onDismissRequest = { showQuotaPicker = false },
+            title = { Text("选择检测模型") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "检测会真实发送一次请求；模型倍率决定配额消耗，0x 模型不消耗。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    models.forEach { m ->
+                        TextButton(
+                            onClick = {
+                                onRefreshQuota(m.name)
+                                showQuotaPicker = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                "${m.name}  ${m.consumeRate}x",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            onRefreshQuota("deepseek/deepseek-v3.2-exp")
+                            showQuotaPicker = false
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("默认模型（未加载模型列表时）", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showQuotaPicker = false }) { Text("取消") } },
         )
     }
 }
