@@ -241,7 +241,7 @@ class App:
                                      selectmode="browse", height=8)
         for key, text, width in (
             ("state", "状态", 52), ("label", "备注名", 110), ("uuid", "UUID", 120),
-            ("client", "clientId", 96), ("quota", "配额", 76), ("note", "备注", 130),
+            ("client", "clientId", 96), ("quota", "剩余配额", 88), ("note", "备注", 130),
         ):
             self.acc_tree.heading(key, text=text)
             self.acc_tree.column(key, width=width, anchor=tk.W)
@@ -386,30 +386,15 @@ class App:
 
     # ------------------------------------------------------------ 事件循环
     def _install_hooks(self) -> None:
-        """把后端的日志/配额解析接进 GUI 队列。"""
+        """把后端的日志接进 GUI 队列。
+
+        不在 parse_quota 上挂钩写活动账户：批量检测会逐账户调用它，
+        那会把所有结果顺序写到活动账户，最后只剩一个账户的数字。
+        代理调用的配额同步统一由 _sync_after_chat 按 uuid 处理。
+        """
         mtbridge.log = self._backend_log
 
-        orig_parse = mtbridge.parse_quota
-
-        def hooked(text: str):
-            q = orig_parse(text)
-            if q:
-                acc = self.cfg.active_account()
-                if acc:
-                    total = q.get("total", 0)
-                    used = q.get("used", 0)
-                    if (acc.get("quotaTotal") != total
-                            or acc.get("quotaUsed") != used
-                            or acc.get("quotaExhausted")):
-                        acc["quotaTotal"] = total
-                        acc["quotaUsed"] = used
-                        acc["quotaExhausted"] = False
-                        self.q.put(("refresh", None))
-            return q
-
-        mtbridge.parse_quota = hooked
-
-        # 代理请求结束后兜底同步：非流式由上面的 parse_quota hook 完成；
+        # 代理请求结束后兜底同步：非流式直接从 STATE.quota 读，
         # 流式上游不返回 otherInfo、配额用尽时只给 400，改用 0x 模型探测。
         orig_chat = mtbridge.Handler._chat
         gui = self

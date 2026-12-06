@@ -36,8 +36,6 @@ import java.util.Locale
 @Composable
 fun QuotaCard(
     account: Account?,
-    probing: Boolean,
-    onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Card(
@@ -87,34 +85,6 @@ fun QuotaCard(
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-
-            Spacer(Modifier.height(2.dp))
-            Button(
-                onClick = onRefresh,
-                enabled = account != null && !probing,
-                shape = RoundedCornerShape(20.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (probing) {
-                    CircularProgressIndicator(
-                        Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                    Text("  检测中…")
-                } else {
-                    Text("检测剩余配额")
-                }
-            }
-            Text(
-                "检测会实际发送一次请求",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

@@ -242,7 +242,6 @@ class MainActivity : ComponentActivity() {
                         accounts = accounts,
                         models = models,
                         modelError = modelError,
-                        probing = probing,
                         onStartProxy = {
                             ProxyService.start(this@MainActivity, app.settings.value.port)
                             proxyRunning = true
@@ -251,10 +250,7 @@ class MainActivity : ComponentActivity() {
                             ProxyService.stop(this@MainActivity)
                             proxyRunning = false
                         },
-                        onRefreshQuota = { model ->
-                        quotaModel = model
-                        refreshQuota(model)
-                    },
+                        onSetPort = { n -> app.settings.value = app.settings.value.copy(port = n) },
                         onRefreshModels = {
                             val acc = account ?: return@HomeScreen
                             scope.launch {
@@ -312,6 +308,7 @@ class MainActivity : ComponentActivity() {
                         models = models,
                         quotaModel = quotaModel,
                         onSelectQuotaModel = { quotaModel = it },
+                        onProbeAccount = { a -> refreshQuota(quotaModel, a) },
                         rootOk = rootOk,
                         scanning = scanning,
                         onScan = { scanNow() },

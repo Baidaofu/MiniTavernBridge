@@ -83,6 +83,7 @@ fun AccountsScreen(
     models: List<MiniTavernApi.RemoteModel>,
     quotaModel: String,
     onSelectQuotaModel: (String) -> Unit,
+    onProbeAccount: (Account) -> Unit,
     rootOk: Boolean,
     scanning: Boolean,
     onScan: () -> Unit,
@@ -302,6 +303,9 @@ fun AccountsScreen(
                                 color = if (acc.quotaExhausted) MaterialTheme.colorScheme.error
                                         else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                        IconButton(onClick = { onProbeAccount(acc) }) {
+                            Icon(Refresh, "检测配额")
                         }
                         IconButton(onClick = { onEdit(acc) }) {
                             Icon(Edit, "编辑")

@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -67,15 +68,14 @@ fun HomeScreen(
     accounts: List<Account>,
     models: List<MiniTavernApi.RemoteModel>,
     modelError: String?,
-    probing: Boolean,
     onStartProxy: () -> Unit,
     onStopProxy: () -> Unit,
-    onRefreshQuota: (String) -> Unit,
+    onSetPort: (Int) -> Unit,
     onRefreshModels: () -> Unit,
     snackbar: SnackbarHostState,
 ) {
     var showPort by remember { mutableStateOf(false) }
-    var showQuotaPicker by remember { mutableStateOf(false) }
+    var portInput by remember { mutableStateOf(port.toString()) }
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val copyText: (String, String) -> Unit = { text, label ->
@@ -99,8 +99,8 @@ fun HomeScreen(
 
             item {
                 Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("运行状态", style = MaterialTheme.typography.titleMedium)
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("运行状态", style = MaterialTheme.typography.labelLarge)
                         StatusRow("root 权限", if (rootOk) "已获取" else "未获取", rootOk)
                         StatusRow(
                             "本地代理",
@@ -124,18 +124,17 @@ fun HomeScreen(
                                     Icon(PlayArrow, null); Text(" 启动代理")
                                 }
                             }
-                            OutlinedButton(onClick = { showPort = true }) { Text("端口") }
+                            OutlinedButton(onClick = {
+                                portInput = port.toString()
+                                showPort = true
+                            }) { Text("端口") }
                         }
                     }
                 }
             }
 
             item {
-                QuotaCard(
-                    account = account,
-                    probing = probing,
-                    onRefresh = { showQuotaPicker = true },
-                )
+                QuotaCard(account = account)
             }
 
             item {
@@ -206,12 +205,6 @@ fun HomeScreen(
                 }
             }
 
-            if (accounts.size > 1) {
-                item {
-                    Text("快速切换", style = MaterialTheme.typography.titleSmall)
-                }
-            }
-
             item { Spacer(Modifier.height(80.dp)) }
         }
     }
@@ -219,76 +212,51 @@ fun HomeScreen(
     if (showPort) {
         AlertDialog(
             onDismissRequest = { showPort = false },
-            title = { Text("本地地址") },
+            title = { Text("本地地址与端口") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("在其他客户端中填写：", style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = portInput,
+                        onValueChange = { portInput = it.filter(Char::isDigit) },
+                        label = { Text("端口") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text("在其他客户端中填写（点击可复制）：",
+                        style = MaterialTheme.typography.bodySmall)
                     Text(
-                        "Base URL  http://127.0.0.1:$port/v1\n" +
-                            "API Key   任意字符串\n" +
-                            "Path      /chat/completions",
+                        "http://127.0.0.1:$port/v1",
                         style = MaterialTheme.typography.bodySmall,
                         fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.combinedClickable(
+                            onClick = {
+                                copyText("http://127.0.0.1:$port/v1", "地址")
+                            },
+                            onLongClick = {
+                                copyText("http://127.0.0.1:$port/v1", "地址")
+                            },
+                        ),
                     )
                     Text(
-                        "后端需要 uuid 位于请求体中，pi / Kelivo 等无法设置 body 的客户端" +
-                            "必须经由本代理转发。",
+                        "改动端口后需重启代理才生效。",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             },
-            confirmButton = { TextButton(onClick = { showPort = false }) { Text("好") } },
-        )
-    }
-
-    if (showQuotaPicker) {
-        AlertDialog(
-            onDismissRequest = { showQuotaPicker = false },
-            title = { Text("选择检测模型") },
-            text = {
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 420.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    item {
-                        Text(
-                            "检测会真实发送一次请求；模型倍率决定配额消耗，0x 模型不消耗。",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            confirmButton = {
+                TextButton(onClick = {
+                    val n = portInput.toIntOrNull()
+                    if (n != null && n in 1..65535) {
+                        onSetPort(n)
+                        showPort = false
+                    } else {
+                        scope.launch { snackbar.showSnackbar("端口需在 1–65535 之间") }
                     }
-                    items(models, key = { it.name }) { m ->
-                        TextButton(
-                            onClick = {
-                                onRefreshQuota(m.name)
-                                showQuotaPicker = false
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                "${m.name}  ${m.consumeRate}x",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                    item {
-                        TextButton(
-                            onClick = {
-                                onRefreshQuota("deepseek/deepseek-v3.2-exp")
-                                showQuotaPicker = false
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("默认模型（未加载模型列表时）",
-                                style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
+                }) { Text("保存") }
             },
-            confirmButton = { TextButton(onClick = { showQuotaPicker = false }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { showPort = false }) { Text("取消") } },
         )
     }
 }
