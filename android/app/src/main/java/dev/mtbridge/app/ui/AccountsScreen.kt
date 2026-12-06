@@ -62,6 +62,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.mtbridge.app.core.Account
+import dev.mtbridge.app.core.MiniTavernApi
 import kotlinx.coroutines.launch
 
 private const val UNLOCK_TAPS = 5
@@ -79,6 +80,9 @@ fun AccountsScreen(
     onExport: () -> Unit,
     onBatchProbe: () -> Unit,
     batchProbing: Boolean,
+    models: List<MiniTavernApi.RemoteModel>,
+    quotaModel: String,
+    onSelectQuotaModel: (String) -> Unit,
     rootOk: Boolean,
     scanning: Boolean,
     onScan: () -> Unit,
@@ -89,6 +93,7 @@ fun AccountsScreen(
 ) {
     var pendingDelete by remember { mutableStateOf<Account?>(null) }
     var showAdd by remember { mutableStateOf(false) }
+    var showModelPicker by remember { mutableStateOf(false) }
     // 调试入口默认隐藏：连点标题 5 次才现身。
     // 解锁状态上抛到调用方，切页签不会重新隐藏。
     var titleTaps by remember { mutableStateOf(0) }
@@ -187,6 +192,36 @@ fun AccountsScreen(
                             maxLines = 1, softWrap = false,
                         )
                     }
+                }
+            }
+
+            // 批量检测用的模型：明确显示、可点击更换
+            item {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { showModelPicker = true }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "检测模型",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        quotaModel,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "点击更换",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.outline,
+                    )
                 }
             }
 
@@ -305,6 +340,37 @@ fun AccountsScreen(
             onConfirm = { uuid, clientId ->
                 onAddManual(uuid, clientId)
                 showAdd = false
+            },
+        )
+    }
+
+    if (showModelPicker) {
+        AlertDialog(
+            onDismissRequest = { showModelPicker = false },
+            title = { Text("选择批量检测模型") },
+            text = {
+                LazyColumn {
+                    items(models, key = { it.name }) { m ->
+                        TextButton(
+                            onClick = {
+                                onSelectQuotaModel(m.name)
+                                showModelPicker = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                "${m.name}  ${m.consumeRate}x" +
+                                    if (m.name == quotaModel) "  ✓" else "",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showModelPicker = false }) { Text("取消") }
             },
         )
     }

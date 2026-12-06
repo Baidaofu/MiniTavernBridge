@@ -309,6 +309,9 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         batchProbing = batchProbing,
+                        models = models,
+                        quotaModel = quotaModel,
+                        onSelectQuotaModel = { quotaModel = it },
                         rootOk = rootOk,
                         scanning = scanning,
                         onScan = { scanNow() },
