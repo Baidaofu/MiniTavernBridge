@@ -109,6 +109,16 @@ class MainActivity : ComponentActivity() {
         var probing by remember { mutableStateOf(false) }
         var models by remember { mutableStateOf<List<MiniTavernApi.RemoteModel>>(emptyList()) }
         var modelError by remember { mutableStateOf<String?>(null) }
+        // 首页与账户页共用同一个检测模型
+        var quotaModel by remember { mutableStateOf("deepseek/deepseek-v3.2-exp") }
+        var batchProbing by remember { mutableStateOf(false) }
+        LaunchedEffect(models) {
+            if (models.isEmpty()) return@LaunchedEffect
+            if (models.none { it.name == quotaModel }) {
+                quotaModel = models.firstOrNull { it.consumeRate == 0 }?.name
+                    ?: models.first().name
+            }
+        }
         var editing by remember { mutableStateOf<Account?>(null) }
         // 调试入口需在账户页连点标题 5 次解锁；上抛到这里以跨页签保持
         var debugUnlocked by remember { mutableStateOf(false) }
@@ -151,8 +161,8 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        fun refreshQuota(model: String) {
-            val acc = account ?: return
+        fun refreshQuota(model: String, target: Account? = account) {
+            val acc = target ?: return
             probing = true
             scope.launch {
                 val rate = models.firstOrNull { it.name == model }?.consumeRate
@@ -241,7 +251,10 @@ class MainActivity : ComponentActivity() {
                             ProxyService.stop(this@MainActivity)
                             proxyRunning = false
                         },
-                        onRefreshQuota = { model -> refreshQuota(model) },
+                        onRefreshQuota = { model ->
+                        quotaModel = model
+                        refreshQuota(model)
+                    },
                         onRefreshModels = {
                             val acc = account ?: return@HomeScreen
                             scope.launch {
@@ -268,6 +281,34 @@ class MainActivity : ComponentActivity() {
                         },
                         onImport = onImport,
                         onExport = onExport,
+                        onBatchProbe = {
+                            if (batchProbing) return@AccountsScreen
+                            batchProbing = true
+                            scope.launch {
+                                var ok = 0
+                                var fail = 0
+                                accounts.forEach { a ->
+                                    val r = withContext(Dispatchers.IO) {
+                                        MiniTavernApi.probeQuota(a.uuid, a.clientId, quotaModel)
+                                    }
+                                    r.onSuccess {
+                                        app.store.updateQuota(a.uuid, it)
+                                        ok++
+                                    }.onFailure { e ->
+                                        val d = e.message.orEmpty()
+                                        if (d.contains("quota_exceeded", true) ||
+                                            d.contains("insufficient quota", true)) {
+                                            app.store.markQuotaExhausted(a.uuid)
+                                        }
+                                        fail++
+                                    }
+                                }
+                                batchProbing = false
+                                snackbar.showSnackbar(
+                                    "批量检测完成：成功 $ok，无配额/失败 $fail")
+                            }
+                        },
+                        batchProbing = batchProbing,
                         rootOk = rootOk,
                         scanning = scanning,
                         onScan = { scanNow() },

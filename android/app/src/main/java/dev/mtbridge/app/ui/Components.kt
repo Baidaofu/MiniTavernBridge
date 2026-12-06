@@ -65,7 +65,8 @@ fun QuotaCard(
             }
 
             if (account != null && account.quotaTotal > 0) {
-                val frac = (account.quotaUsed.toFloat() / account.quotaTotal).coerceIn(0f, 1f)
+                // 进度条表示剩余额度：剩余越少条越短
+                val frac = (account.quotaLeft.toFloat() / account.quotaTotal).coerceIn(0f, 1f)
                 LinearProgressIndicator(
                     progress = { frac },
                     modifier = Modifier.fillMaxWidth(),

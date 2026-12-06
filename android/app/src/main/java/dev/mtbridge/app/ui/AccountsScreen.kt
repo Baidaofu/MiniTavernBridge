@@ -28,6 +28,7 @@ import dev.mtbridge.app.ui.icons.Edit
 import dev.mtbridge.app.ui.icons.RadioButtonChecked
 import dev.mtbridge.app.ui.icons.RadioButtonUnchecked
 import dev.mtbridge.app.ui.icons.Radar
+import dev.mtbridge.app.ui.icons.Refresh
 import dev.mtbridge.app.ui.icons.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -76,6 +77,8 @@ fun AccountsScreen(
     onAddManual: (String, String) -> Unit,
     onImport: () -> Unit,
     onExport: () -> Unit,
+    onBatchProbe: () -> Unit,
+    batchProbing: Boolean,
     rootOk: Boolean,
     scanning: Boolean,
     onScan: () -> Unit,
@@ -122,75 +125,67 @@ fun AccountsScreen(
             modifier = Modifier.fillMaxSize().padding(pad).padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item {
-                Card(
-                    Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(28.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                ) {
-                    Column(Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("提取账户", style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer)
-                        Text(
-                            "需要 root。从 MiniTavern 进程内存读取已解密的会话信息，" +
-                                "请确保它已安装并处于登录状态。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                        Button(
-                            onClick = onScan,
-                            enabled = rootOk && !scanning,
-                            shape = RoundedCornerShape(20.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            if (scanning) {
-                                CircularProgressIndicator(
-                                    Modifier.size(16.dp), strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary)
-                                Text(" 扫描中…")
-                            } else {
-                                Icon(Radar, null, Modifier.size(18.dp)); Text(" 扫描设备")
-                            }
-                        }
-                    }
-                }
-            }
-
+            // 一整行按钮：扫描设备 / 添加 / 导入 / 导出 / 批量检测
             item {
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Button(
+                        onClick = onScan,
+                        enabled = rootOk && !scanning,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 2.dp),
+                    ) {
+                        if (scanning) {
+                            CircularProgressIndicator(
+                                Modifier.size(14.dp), strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary)
+                        } else {
+                            Icon(Radar, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(2.dp))
+                            Text("扫描", maxLines = 1, softWrap = false)
+                        }
+                    }
+                    OutlinedButton(
                         onClick = { showAdd = true },
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        contentPadding = PaddingValues(horizontal = 2.dp),
                     ) {
-                        Icon(Add, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Icon(Add, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(2.dp))
                         Text("添加", maxLines = 1, softWrap = false)
                     }
                     OutlinedButton(
                         onClick = onImport,
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        contentPadding = PaddingValues(horizontal = 2.dp),
                     ) {
-                        // 数据流入应用 = 下载箭头
-                        Icon(Download, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Icon(Download, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(2.dp))
                         Text("导入", maxLines = 1, softWrap = false)
                     }
                     OutlinedButton(
                         onClick = onExport,
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        contentPadding = PaddingValues(horizontal = 2.dp),
                     ) {
-                        // 数据流出应用 = 上传箭头
-                        Icon(Upload, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Icon(Upload, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(2.dp))
                         Text("导出", maxLines = 1, softWrap = false)
+                    }
+                    OutlinedButton(
+                        onClick = onBatchProbe,
+                        enabled = accounts.isNotEmpty() && !batchProbing,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 2.dp),
+                    ) {
+                        Icon(Refresh, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(2.dp))
+                        Text(
+                            if (batchProbing) "检测中" else "批量",
+                            maxLines = 1, softWrap = false,
+                        )
                     }
                 }
             }

@@ -273,6 +273,7 @@ class App:
             ("添加", self.add_account),
             ("导入…", self.import_accounts),
             ("导出…", self.export_accounts),
+            ("批量检测", self.batch_probe_quota),
         )):
             ops2.columnconfigure(i, weight=1)
             b = ttk.Button(ops2, text=text, command=cmd)
@@ -842,6 +843,57 @@ class App:
             return f"剩余配额 {left}/{q.get('total', 0)}（{cost}）"
 
         self._run_task("检测配额", task)
+
+    def batch_probe_quota(self) -> None:
+        """用当前选中的检测模型依次检测所有账户。"""
+        if not self.quota_model or not self.cfg.accounts:
+            self.status_var.set("请先刷新模型并添加账户")
+            return
+        model = self.quota_model
+        rate = next(
+            (m.get("consumeRate", 1) for m in self.models if m.get("name") == model),
+            1,
+        )
+        if not messagebox.askokcancel(
+                "批量检测配额",
+                f"将用 {model} 逐个检测 {len(self.cfg.accounts)} 个账户，"
+                f"预计每账户消耗 {rate} 点。继续？"):
+            return
+
+        def task():
+            up = mtbridge.Upstream(self.cfg)
+            ok = exhausted = failed = 0
+            for acc in list(self.cfg.accounts):
+                if not acc.get("enabled", True):
+                    continue
+                q = up.probe_quota(acc, model)
+                if q is None:
+                    failed += 1
+                    continue
+                if q.get("exhausted"):
+                    exhausted += 1
+                    for i, a in enumerate(self.cfg.accounts):
+                        if a.get("uuid") == acc.get("uuid"):
+                            updated = dict(a)
+                            updated.update(quotaTotal=0, quotaUsed=0, quotaExhausted=True)
+                            self.cfg.accounts[i] = updated
+                            break
+                else:
+                    ok += 1
+                    for i, a in enumerate(self.cfg.accounts):
+                        if a.get("uuid") == acc.get("uuid"):
+                            updated = dict(a)
+                            updated.update(
+                                quotaTotal=q.get("total", 0),
+                                quotaUsed=q.get("used", 0),
+                                quotaExhausted=False,
+                            )
+                            self.cfg.accounts[i] = updated
+                            break
+            self.cfg.save()
+            return f"批量检测完成：正常 {ok}，已用尽 {exhausted}，失败 {failed}"
+
+        self._run_task("批量检测", task)
 
     def _on_model_click(self, event: tk.Event) -> None:
         row = self.model_tree.identify_row(event.y)
